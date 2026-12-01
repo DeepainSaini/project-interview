@@ -309,9 +309,13 @@ const loadInterviews = async () => {
 
             const date = new Date(interview.createdAt).toLocaleString();
 
+            const sourceLabel = interview.repositorySnapshotId !== null
+            ? `Code snapshot #${interview.repositorySnapshotId}`
+            : `Summary #${interview.summaryVersionId}`;
+
             label.textContent =
-                `Interview #${interview.id} | ${interview.status} | ` +
-                `Summary #${interview.summaryVersionId} | ${date}`;
+              `Interview #${interview.id} | ${interview.status} | ` +
+              `${sourceLabel} | ${date}`;
 
             link.href =
                 `/dashboard/projects/${projectId}/interviews/${interview.id}`;
@@ -335,7 +339,7 @@ const loadInterviews = async () => {
 };
 
 startInterviewButton.addEventListener('click', async () => {
-    if (startInterviewButton.disabled) return;
+    if (interviewStarting || startInterviewButton.disabled) return;
 
     if (currentSummaryId === null) {
         interviewsMessage.textContent =
@@ -356,6 +360,8 @@ startInterviewButton.addEventListener('click', async () => {
     }
 
     startInterviewButton.disabled = true;
+    interviewStarting = true;
+    updateCodeInterviewControls();
     generateButton.disabled = true;
     saveSummaryButton.disabled = true;
     summaryInput.readOnly = true;
@@ -398,6 +404,8 @@ startInterviewButton.addEventListener('click', async () => {
         generateButton.disabled = false;
         saveSummaryButton.disabled = currentSummaryId === null;
         summaryInput.readOnly = currentSummaryId === null;
+        interviewStarting = false;
+        updateCodeInterviewControls();
     }
 });
 
@@ -407,3 +415,522 @@ loadInterviews();
 window.addEventListener('pageshow', (event) => {
     if (event.persisted) return loadInterviews();
 });
+
+
+const repositoryForm = document.getElementById('repository-form');
+const repositoryFields = document.getElementById('repository-fields');
+const repositoryUrlInput = document.getElementById('repository-url');
+const repositoryMessage = document.getElementById('repository-message');
+const repositoryPreview = document.getElementById('repository-preview');
+const repositoryDetails = document.getElementById('repository-details');
+const repositoryFileList = document.getElementById('repository-file-list');
+const repositorySelectionCount = document.getElementById(
+  'repository-selection-count'
+);
+
+const selectAllFilesButton = document.getElementById(
+  'repository-select-all'
+);
+
+const clearFileSelectionButton = document.getElementById(
+  'repository-clear-selection'
+);
+
+// The repository metadata returned by the preview API.
+let previewedRepository = null;
+
+// A Set stores each selected file path only once.
+const selectedRepositoryPaths = new Set();
+
+let repositoryPreviewBusy = false;
+const importRepositoryButton = document.getElementById(
+  'repository-import'
+);
+
+const repositoryImportMessage = document.getElementById(
+  'repository-import-message'
+);
+
+let repositoryImportBusy = false;
+
+function updateRepositoryControls() {
+  const busy = repositoryPreviewBusy || repositoryImportBusy;
+
+  repositoryFields.disabled = busy;
+
+  selectAllFilesButton.disabled =
+    busy || !previewedRepository;
+
+  clearFileSelectionButton.disabled =
+    busy || !previewedRepository;
+
+  const selectedFiles = previewedRepository
+    ? previewedRepository.files.filter(file =>
+        selectedRepositoryPaths.has(file.path)
+      )
+    : [];
+
+  const totalBytes = selectedFiles.reduce(
+    (total, file) => total + file.sizeBytes,
+    0
+  );
+
+  importRepositoryButton.disabled =
+    busy ||
+    !previewedRepository ||
+    selectedFiles.length === 0 ||
+    selectedFiles.length > 20 ||
+    totalBytes > 500 * 1024;
+
+  repositoryFileList
+    .querySelectorAll('input[type="checkbox"]')
+    .forEach(checkbox => {
+      checkbox.disabled = busy;
+    });
+
+  importRepositoryButton.textContent = repositoryImportBusy
+    ? 'Importing files...'
+    : 'Import selected files';
+}
+
+function updateRepositorySelectionCount() {
+  const selectedFiles = previewedRepository
+    ? previewedRepository.files.filter(file =>
+        selectedRepositoryPaths.has(file.path)
+      )
+    : [];
+
+  const totalBytes = selectedFiles.reduce(
+    (total, file) => total + file.sizeBytes,
+    0
+  );
+
+  let message =
+    `${selectedFiles.length} of ` +
+    `${previewedRepository?.files.length || 0} files selected · ` +
+    `${(totalBytes / 1024).toFixed(1)} KB`;
+
+  if (selectedFiles.length > 20) {
+    message += ' — Select no more than 20 files.';
+  }
+
+  if (totalBytes > 500 * 1024) {
+    message += ' — Reduce the selection to 500 KB or less.';
+  }
+
+  repositorySelectionCount.textContent = message;
+
+  updateRepositoryControls();
+}
+
+function clearRepositoryPreview() {
+  previewedRepository = null;
+  selectedRepositoryPaths.clear();
+
+  repositoryFileList.replaceChildren();
+  repositoryDetails.textContent = '';
+  repositorySelectionCount.textContent = '';
+  repositoryImportMessage.textContent = '';
+  repositoryPreview.hidden = true;
+
+  updateRepositoryControls();
+}
+
+function renderRepositoryFiles() {
+  repositoryFileList.replaceChildren();
+
+  for (const file of previewedRepository.files) {
+    const item = document.createElement('li');
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    const pathText = document.createElement('span');
+    const sizeText = document.createElement('span');
+
+    label.className = 'repository-file-label';
+
+    checkbox.type = 'checkbox';
+    checkbox.className = 'repository-file-checkbox';
+    checkbox.value = file.path;
+    checkbox.checked = selectedRepositoryPaths.has(file.path);
+
+    pathText.className = 'repository-file-path';
+    pathText.textContent = file.path;
+
+    sizeText.className = 'repository-file-size';
+    sizeText.textContent = `${(file.sizeBytes / 1024).toFixed(1)} KB`;
+
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) {
+        selectedRepositoryPaths.add(file.path);
+      } else {
+        selectedRepositoryPaths.delete(file.path);
+      }
+
+      updateRepositorySelectionCount();
+    });
+
+    label.append(checkbox, pathText, sizeText);
+    item.appendChild(label);
+    repositoryFileList.appendChild(item);
+  }
+
+  updateRepositorySelectionCount();
+}
+
+repositoryForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  if (repositoryPreviewBusy || repositoryImportBusy) return;
+
+  const repositoryUrl = repositoryUrlInput.value.trim();
+
+  if (!repositoryUrl) {
+    repositoryMessage.textContent = 'Enter a GitHub repository URL.';
+    return;
+  }
+
+  repositoryPreviewBusy = true;
+  repositoryFields.disabled = true;
+  clearRepositoryPreview();
+
+  repositoryMessage.textContent = 'Loading repository files...';
+
+  try {
+    const response = await axios.post(
+      `/api/projects/${projectId}/repository/preview`,
+      { repositoryUrl },
+      { timeout: 60000 }
+    );
+
+    previewedRepository = response.data.repository;
+
+    repositoryDetails.textContent =
+      `${previewedRepository.owner}/` +
+      `${previewedRepository.repositoryName} · ` +
+      `Branch: ${previewedRepository.branch} · ` +
+      `Commit: ${previewedRepository.commitSha.slice(0, 7)}`;
+
+    renderRepositoryFiles();
+    repositoryPreview.hidden = false;
+
+    repositoryMessage.textContent =
+      previewedRepository.files.length > 0
+        ? 'Preview loaded. Choose the files you want to import.'
+        : 'No supported files were found in this repository.';
+  } catch (error) {
+    clearRepositoryPreview();
+
+    if (error.response?.status === 401) {
+      window.location.href = '/api/auth';
+      return;
+    }
+
+    repositoryMessage.textContent =
+      error.response?.data?.message ||
+      'Unable to preview the repository. Please try again.';
+  } finally {
+    repositoryPreviewBusy = false;
+    updateRepositoryControls();
+  }
+});
+
+selectAllFilesButton.addEventListener('click', () => {
+  if (!previewedRepository) return;
+
+  for (const file of previewedRepository.files) {
+    selectedRepositoryPaths.add(file.path);
+  }
+
+  renderRepositoryFiles();
+});
+
+clearFileSelectionButton.addEventListener('click', () => {
+  selectedRepositoryPaths.clear();
+  renderRepositoryFiles();
+});
+
+// Changing the URL invalidates the previous repository's file selection.
+repositoryUrlInput.addEventListener('input', () => {
+  clearRepositoryPreview();
+  repositoryMessage.textContent = '';
+});
+
+
+importRepositoryButton.addEventListener('click', async () => {
+  if (
+    repositoryPreviewBusy ||
+    repositoryImportBusy ||
+    !previewedRepository ||
+    importRepositoryButton.disabled
+  ) {
+    return;
+  }
+
+  // Capture this selection before starting the request.
+  const payload = {
+    repositoryUrl: previewedRepository.repositoryUrl,
+    commitSha: previewedRepository.commitSha,
+    selectedPaths: [...selectedRepositoryPaths],
+  };
+
+  repositoryImportBusy = true;
+  repositoryImportMessage.textContent =
+    'Downloading and saving selected files...';
+
+  updateRepositoryControls();
+
+  try {
+    const response = await axios.post(
+      `/api/projects/${projectId}/repository/import`,
+      payload
+    );
+
+    const { snapshot, files } = response.data;
+
+    // Clear the selection after success.
+    selectedRepositoryPaths.clear();
+    renderRepositoryFiles();
+
+    repositoryImportMessage.textContent =
+      `Imported ${files.length} files successfully. ` +
+      `Saved as snapshot #${snapshot.id}.`;
+
+    await loadRepositorySnapshots(snapshot.id);
+  } catch (error) {
+    if (error.response?.status === 401) {
+      window.location.href = '/api/auth';
+      return;
+    }
+
+    repositoryImportMessage.textContent = error.response
+      ? (
+          error.response.data?.message ||
+          'Unable to import selected files.'
+        )
+      : (
+          'Could not confirm the import result. ' +
+          'Check saved snapshots before retrying.'
+        );
+  } finally {
+    repositoryImportBusy = false;
+    updateRepositoryControls();
+  }
+});
+
+updateRepositoryControls();
+
+const snapshotsList = document.getElementById(
+  'repository-snapshots-list'
+);
+
+const snapshotsMessage = document.getElementById(
+  'snapshots-message'
+);
+
+const selectedSnapshotMessage = document.getElementById(
+  'selected-snapshot-message'
+);
+
+let selectedRepositorySnapshotId = null;
+const startCodeInterviewButton = document.getElementById(
+  'start-code-interview'
+);
+
+const codeInterviewMessage = document.getElementById(
+  'code-interview-message'
+);
+
+// Shared by both interview start buttons.
+let interviewStarting = false;
+
+function updateSelectedSnapshotMessage() {
+  selectedSnapshotMessage.textContent =
+    selectedRepositorySnapshotId === null
+      ? ''
+      : `Selected snapshot #${selectedRepositorySnapshotId}.`;
+
+  updateCodeInterviewControls();
+}
+
+function renderRepositorySnapshots(snapshots) {
+  snapshotsList.replaceChildren();
+
+  for (const snapshot of snapshots) {
+    const item = document.createElement('li');
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    const title = document.createElement('span');
+    const metadata = document.createElement('p');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    const fileList = document.createElement('ul');
+
+    item.className = 'repository-snapshot-item';
+    label.className = 'repository-snapshot-choice';
+    metadata.className = 'repository-snapshot-meta';
+    fileList.className = 'repository-snapshot-files';
+
+    radio.type = 'radio';
+    radio.name = 'repository-snapshot';
+    radio.value = String(snapshot.id);
+    radio.checked = snapshot.id === selectedRepositorySnapshotId;
+
+    radio.addEventListener('change', () => {
+      selectedRepositorySnapshotId = snapshot.id;
+      updateSelectedSnapshotMessage();
+    });
+
+    title.textContent =
+      `Snapshot #${snapshot.id} — ` +
+      `${snapshot.owner}/${snapshot.repositoryName}`;
+
+    const files = snapshot.RepositoryFiles || [];
+
+    const totalBytes = files.reduce(
+      (total, file) => total + file.sizeBytes,
+      0
+    );
+
+    metadata.textContent =
+      `Commit: ${snapshot.commitSha.slice(0, 7)} · ` +
+      `${files.length} files · ` +
+      `${(totalBytes / 1024).toFixed(1)} KB · ` +
+      new Date(snapshot.createdAt).toLocaleString();
+
+    summary.textContent = 'View imported file paths';
+
+    for (const file of files) {
+      const fileItem = document.createElement('li');
+      fileItem.textContent = file.path;
+      fileList.appendChild(fileItem);
+    }
+
+    label.append(radio, title);
+    details.append(summary, fileList);
+    item.append(label, metadata, details);
+    snapshotsList.appendChild(item);
+  }
+
+  updateSelectedSnapshotMessage();
+}
+
+async function loadRepositorySnapshots(preferredSnapshotId = null) {
+  snapshotsMessage.textContent = 'Loading saved snapshots...';
+
+  try {
+    const response = await axios.get(
+      `/api/projects/${projectId}/repository/snapshots`
+    );
+
+    const snapshots = response.data.snapshots;
+
+    const desiredId =
+      preferredSnapshotId ?? selectedRepositorySnapshotId;
+
+    const desiredSnapshotExists = snapshots.some(
+      snapshot => snapshot.id === desiredId
+    );
+
+    selectedRepositorySnapshotId = desiredSnapshotExists
+      ? desiredId
+      : (snapshots[0]?.id ?? null);
+
+    renderRepositorySnapshots(snapshots);
+
+    snapshotsMessage.textContent = snapshots.length === 0
+      ? 'No repository files imported yet.'
+      : '';
+  } catch (error) {
+    selectedRepositorySnapshotId = null;
+    snapshotsList.replaceChildren();
+    updateSelectedSnapshotMessage();
+
+    if (error.response?.status === 401) {
+      window.location.href = '/api/auth';
+      return;
+    }
+
+    snapshotsMessage.textContent =
+      'Unable to load saved snapshots. Refresh to retry.';
+  }
+}
+
+loadRepositorySnapshots();
+
+function updateCodeInterviewControls() {
+  startCodeInterviewButton.disabled =
+    interviewStarting ||
+    selectedRepositorySnapshotId === null;
+
+  snapshotsList
+    .querySelectorAll('input[type="radio"]')
+    .forEach(radio => {
+      radio.disabled = interviewStarting;
+    });
+}
+
+startCodeInterviewButton.addEventListener('click', async () => {
+  if (
+    interviewStarting ||
+    startCodeInterviewButton.disabled ||
+    selectedRepositorySnapshotId === null
+  ) {
+    return;
+  }
+
+  // Capture the selected source for this request.
+  const snapshotId = selectedRepositorySnapshotId;
+
+  interviewStarting = true;
+  startInterviewButton.disabled = true;
+  updateCodeInterviewControls();
+
+  codeInterviewMessage.textContent =
+    'Starting code interview and generating questions...';
+
+  let createdInterview = null;
+
+  try {
+    const response = await axios.post(
+      `/api/projects/${projectId}/interviews`,
+      {
+        repositorySnapshotId: snapshotId,
+      }
+    );
+
+    createdInterview = response.data.interview;
+
+    // Your existing helper generates questions, then opens the page.
+    await openInterview(createdInterview, true);
+  } catch (error) {
+    if (error.response?.status === 401) {
+      window.location.href = '/api/auth';
+      return;
+    }
+
+    if (createdInterview) {
+      await loadInterviews();
+
+      const reason =
+        error.response?.data?.message ||
+        'Questions could not be loaded.';
+
+      codeInterviewMessage.textContent =
+        `Interview #${createdInterview.id} was created. ` +
+        `${reason} Find it in Existing interviews below. ` +
+        'Use Resume to open it and retry question generation.';
+    } else {
+      codeInterviewMessage.textContent =
+        error.response?.data?.message ||
+        'Unable to confirm interview creation. ' +
+        'Refresh the interview list before trying again.';
+    }
+  } finally {
+    interviewStarting = false;
+    startInterviewButton.disabled = false;
+    updateCodeInterviewControls();
+  }
+});
+
+updateCodeInterviewControls();
+

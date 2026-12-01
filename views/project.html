@@ -21,6 +21,96 @@
       <p id="project-message" role="status"></p>
     </header>
 
+    <section class="card repository-card" aria-labelledby="repository-heading">
+      <h2 id="repository-heading">GitHub repository</h2>
+
+      <p class="hint">
+        Preview a public repository and select files to use for your interview.
+      </p>
+
+      <form id="repository-form">
+        <fieldset id="repository-fields">
+          <label for="repository-url">Repository URL</label>
+
+          <input
+            id="repository-url"
+            type="url"
+            placeholder="https://github.com/owner/repository"
+            maxlength="500"
+            required
+          >
+
+          <button type="submit">Preview repository</button>
+        </fieldset>
+      </form>
+
+      <p id="repository-message" role="status"></p>
+
+      <div id="repository-preview" hidden>
+        <p id="repository-details" class="hint"></p>
+
+        <p class="hint">
+          Select relevant source files and documentation. Leave out credentials
+          and unrelated files.
+        </p>
+
+        <div class="actions">
+          <button
+            id="repository-select-all"
+            class="secondary-button"
+            type="button"
+          >
+            Select all
+          </button>
+
+          <button
+            id="repository-clear-selection"
+            class="secondary-button"
+            type="button"
+          >
+            Clear selection
+          </button>
+        </div>
+
+        <p id="repository-selection-count" role="status"></p>
+
+        <ul id="repository-file-list"></ul>
+
+        <p class="hint">
+          Import up to 20 files, with a combined size of up to 500 KB.
+        </p>
+
+        <button id="repository-import" type="button" disabled>
+          Import selected files
+        </button>
+
+        <p id="repository-import-message" role="status"></p>
+      </div>
+    </section>
+
+    <section class="card repository-card" aria-labelledby="snapshots-heading">
+      <h2 id="snapshots-heading">Saved repository snapshots</h2>
+
+      <p class="hint">
+        Showing your 20 most recent imports. Select a code version for
+        a future interview.
+      </p>
+
+      <p id="snapshots-message" role="status"></p>
+
+      <fieldset>
+        <legend>Choose a saved snapshot</legend>
+        <ul id="repository-snapshots-list"></ul>
+      </fieldset>
+
+      <p id="selected-snapshot-message" role="status"></p>
+      <button id="start-code-interview" type="button" disabled>
+        Start code interview
+      </button>
+
+      <p id="code-interview-message" role="status"></p>
+    </section>
+
     <p id="sources-message" role="status">Loading saved text...</p>
 
     <div class="source-panels">
@@ -80,7 +170,7 @@
         <h2 id="interviews-heading">Interviews</h2>
         <p class="hint">Start with your saved summary or return to an earlier interview.</p>
 
-        <button id="start-interview" type="button">Start new interview</button>
+        <button id="start-interview" type="button">Start new summary interview</button>
         <p id="interviews-message" role="status"></p>
 
         <h3>Existing interviews</h3>

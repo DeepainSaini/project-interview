@@ -16,6 +16,12 @@ module.exports = (sequelize, DataTypes) => {
             Interview.hasMany(models.InterviewQuestion, {
                 foreignKey: 'interviewId'
             });
+
+            Interview.belongsTo(models.RepositorySnapshot, {
+                foreignKey: 'repositorySnapshotId',
+                onUpdate: 'CASCADE',
+                onDelete: 'RESTRICT',
+            });
         }
     }
 
@@ -28,12 +34,12 @@ module.exports = (sequelize, DataTypes) => {
 
             summaryVersionId: {
                 type: DataTypes.INTEGER,
-                allowNull: false
+                allowNull: true
             },
 
             summaryContent: {
                 type: DataTypes.TEXT,
-                allowNull: false,
+                allowNull: true,
                 validate: {
                     notEmpty: true
                 }
@@ -43,7 +49,12 @@ module.exports = (sequelize, DataTypes) => {
                 type: DataTypes.ENUM('in_progress', 'completed'),
                 allowNull: false,
                 defaultValue: 'in_progress'
-            }
+            },
+
+            repositorySnapshotId: {
+                type: DataTypes.INTEGER,
+                allowNull: true,
+            },
         },
         {
             sequelize,

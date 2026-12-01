@@ -1,5 +1,6 @@
-const { Project, SummaryVersion, Interview,InterviewQuestion, AnswerAttempt,InterviewFollowUp } = require('../models');
-const { generateInterviewQuestions } = require('../util/interviewAI');
+const { Project, SummaryVersion, Interview,InterviewQuestion, AnswerAttempt,InterviewFollowUp,RepositorySnapshot } = require('../models');
+const { generateInterviewQuestions,generateCodeInterviewQuestions } = require('../util/interviewAI');
+const {buildRepositoryContext} = require('../util/repositoryContext');
 const path = require('node:path');
 const { Op } = require('sequelize');
 
@@ -37,6 +38,7 @@ const getInterviews = async (req, res) => {
             attributes: [
                 'id',
                 'summaryVersionId',
+                'repositorySnapshotId',
                 'status',
                 'createdAt'
             ],
@@ -54,63 +56,117 @@ const getInterviews = async (req, res) => {
 };
 
 const startInterview = async (req, res) => {
-    const projectId = Number(req.params.id);
-    const summaryVersionId = Number(req.body.summaryVersionId);
+  const projectId = Number(req.params.id);
 
-    if (
-        !Number.isSafeInteger(projectId) || projectId < 1 ||
-        !Number.isSafeInteger(summaryVersionId) || summaryVersionId < 1
-    ) {
+  const {
+    summaryVersionId,
+    repositorySnapshotId,
+  } = req.body || {};
+
+  const hasSummary = summaryVersionId !== undefined &&
+    summaryVersionId !== null;
+
+  const hasSnapshot = repositorySnapshotId !== undefined &&
+    repositorySnapshotId !== null;
+
+  if (!Number.isSafeInteger(projectId) || projectId < 1) {
+    return res.status(400).json({
+      message: 'Invalid project ID.',
+    });
+  }
+
+  // Reject both sources being supplied, or neither being supplied.
+  if (hasSummary === hasSnapshot) {
+    return res.status(400).json({
+      message:
+        'Provide either a summary ID or a repository snapshot ID.',
+    });
+  }
+
+  const sourceIdValue = hasSnapshot
+    ? repositorySnapshotId
+    : summaryVersionId;
+
+  const sourceId = Number(sourceIdValue);
+
+  if (
+    !['number', 'string'].includes(typeof sourceIdValue) ||
+    !Number.isSafeInteger(sourceId) ||
+    sourceId < 1
+  ) {
+    return res.status(400).json({
+      message: 'Invalid interview source ID.',
+    });
+  }
+
+  try {
+    const project = await Project.findOne({
+      where: {
+        id: projectId,
+        userId: req.session.userId,
+      },
+    });
+
+    if (!project) {
+      return res.status(404).json({
+        message: 'Project not found.',
+      });
+    }
+
+    const interviewData = {
+      projectId: project.id,
+      summaryVersionId: null,
+      summaryContent: null,
+      repositorySnapshotId: null,
+      status: 'in_progress',
+    };
+
+    if (hasSnapshot) {
+      const snapshot = await RepositorySnapshot.findOne({
+        where: {
+          id: sourceId,
+          projectId: project.id,
+        },
+      });
+
+      if (!snapshot) {
+        return res.status(404).json({
+          message: 'Repository snapshot not found in this project.',
+        });
+      }
+
+      interviewData.repositorySnapshotId = snapshot.id;
+    } else {
+      const summary = await SummaryVersion.findOne({
+        where: {
+          id: sourceId,
+          projectId: project.id,
+        },
+      });
+
+      if (!summary || !summary.content?.trim()) {
         return res.status(400).json({
-            message: 'Invalid project or summary ID.'
+          message: 'A saved, non-empty summary is required.',
         });
+      }
+
+      interviewData.summaryVersionId = summary.id;
+      interviewData.summaryContent = summary.content;
     }
 
-    try {
-        const project = await Project.findOne({
-            where: {
-                id: projectId,
-                userId: req.session.userId
-            }
-        });
+    const interview = await Interview.create(interviewData);
 
-        if (!project) {
-            return res.status(404).json({
-                message: 'Project not found.'
-            });
-        }
+    return res.status(201).json({
+      message: 'Interview started.',
+      interview,
+    });
+  } catch (error) {
+    console.error('Starting interview failed:', error.name);
 
-        const summary = await SummaryVersion.findOne({
-            where: {
-                id: summaryVersionId,
-                projectId: project.id
-            }
-        });
-
-        if (!summary || !summary.content.trim()) {
-            return res.status(400).json({
-                message: 'A saved, non-empty summary is required.'
-            });
-        }
-
-        const interview = await Interview.create({
-            projectId: project.id,
-            summaryVersionId: summary.id,
-            summaryContent: summary.content,
-            status: 'in_progress'
-        });
-
-        return res.status(201).json({
-            message: 'Interview started.',
-            interview
-        });
-    } catch (error) {
-        console.error('Starting interview failed:', error.name);
-
-        return res.status(500).json({
-            message: 'Unable to start interview.'
-        });
-    }
+    return res.status(500).json({
+      message: 'Unable to start interview.',
+    });
+  }
 };
 
 const generateQuestions = async (req, res) => {
@@ -171,9 +227,19 @@ const generateQuestions = async (req, res) => {
             });
         }
 
-        const questionTexts = await generateInterviewQuestions(
-            interview.summaryContent
-        );
+        let questionTexts;
+
+        if (interview.repositorySnapshotId !== null) {
+            const repositoryContext = await buildRepositoryContext(interview);
+
+            questionTexts = await generateCodeInterviewQuestions(
+                repositoryContext
+            );
+            } else {
+            questionTexts = await generateInterviewQuestions(
+                interview.summaryContent
+            );
+        }
 
         const questions = await InterviewQuestion.bulkCreate(
             questionTexts.map((questionText, index) => ({
@@ -193,6 +259,12 @@ const generateQuestions = async (req, res) => {
             name: error.name,
             code: error.parent?.code
         });
+
+        if (error.publicMessage) {
+            return res.status(error.status).json({
+                message: error.publicMessage,
+            });
+        }
 
         if (error.name === 'SequelizeUniqueConstraintError') {
             return res.status(409).json({

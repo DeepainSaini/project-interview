@@ -1,6 +1,13 @@
 const loginSection = document.getElementById('login-section');
 const signupSection = document.getElementById('signup-section');
 
+const params = new URLSearchParams(window.location.search);
+
+if (params.get('mode') === 'signup') {
+  loginSection.hidden = true;
+  signupSection.hidden = false;
+}
+
 document.getElementById('show-signup').addEventListener('click', () => {
   loginSection.hidden = true;
   signupSection.hidden = false;

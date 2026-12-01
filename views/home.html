@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>RehearseIt | Practise your project interview</title>
+
+  <meta
+    name="description"
+    content="Turn selected GitHub code into project interview questions.
+    Practise your answers and receive AI feedback."
+  >
+
+  <link rel="stylesheet" href="/css/home.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">RehearseIt<span>.</span></a>
+
+    <nav aria-label="Main navigation">
+      <a href="#how-it-works">How it works</a>
+      <a href="/api/auth">Log in</a>
+      <a class="button button-small" href="/api/auth?mode=signup">
+        Get started
+      </a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">YOUR CODE. YOUR EXPLANATION.</p>
+
+        <h1>You built it.<br>Now practise explaining it.</h1>
+
+        <p class="hero-description">
+          Turn selected files from your GitHub project into interview
+          questions. Practise describing how your application works
+          and get feedback on your answers.
+        </p>
+
+        <div class="hero-actions">
+          <a class="button" href="/api/auth?mode=signup">
+            Start practising
+          </a>
+
+          <a class="text-link" href="#how-it-works">
+            See how it works →
+          </a>
+        </div>
+
+        <p class="small-note">
+          Public GitHub repositories · Text-based practice · Saved interviews
+        </p>
+      </div>
+
+      <aside class="practice-card" aria-labelledby="example-heading">
+        <div class="card-heading">
+          <span class="status-dot" aria-hidden="true"></span>
+          <p id="example-heading">An example practice session</p>
+        </div>
+
+        <p class="card-label">THE QUESTION</p>
+        <h2>How does your application identify a logged-in user?</h2>
+
+        <p class="card-label">YOUR EXPLANATION</p>
+        <p class="example-answer">
+          “The authentication middleware verifies the token and attaches
+          the user to the request before the controller runs.”
+        </p>
+
+        <div class="feedback-example">
+          <p class="card-label">FEEDBACK</p>
+          <p>
+            A clear explanation of the main flow. You could also explain
+            what happens when authentication fails.
+          </p>
+        </div>
+
+        <p class="example-note">Illustrative example, not a live session.</p>
+      </aside>
+    </section>
+
+    <section id="how-it-works" class="how-section">
+      <p class="eyebrow">FROM REPOSITORY TO PRACTICE</p>
+      <h2>A simple way to prepare.</h2>
+
+      <div class="steps">
+        <article class="step">
+          <span class="step-number">01</span>
+          <h3>Bring your project</h3>
+          <p>
+            Create a project, paste a public GitHub repository URL,
+            and select relevant files to import.
+          </p>
+        </article>
+
+        <article class="step">
+          <span class="step-number">02</span>
+          <h3>Explain your work</h3>
+          <p>
+            Answer beginner-friendly questions based on the code
+            you selected, one question at a time.
+          </p>
+        </article>
+
+        <article class="step">
+          <span class="step-number">03</span>
+          <h3>Learn and revisit</h3>
+          <p>
+            Receive AI feedback, explore useful follow-ups, and
+            return to saved interviews to review your answers.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="closing-section">
+      <div>
+        <h2>Know your project beyond the code.</h2>
+        <p>
+          Practise explaining the workflows and decisions behind what
+          you built. AI feedback can make mistakes—check it against
+          your code and understanding.
+        </p>
+      </div>
+
+      <a class="button" href="/api/auth?mode=signup">
+        Create an account
+      </a>
+    </section>
+  </main>
+
+  <footer>
+    <a class="brand" href="/">RehearseIt<span>.</span></a>
+    <p>Practice for the conversation behind your project.</p>
+  </footer>
+</body>
+</html>

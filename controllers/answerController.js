@@ -1,5 +1,6 @@
 const {Project,Interview,InterviewQuestion,AnswerAttempt,InterviewFollowUp,sequelize} = require('../models');
 const { generateAnswerFeedback, generateFollowUpQuestion,generateFollowUpFeedback } = require('../util/interviewAI');
+const {buildInterviewContext} = require('../util/repositoryContext');
 
 const submitAnswer = async (req, res) => {
     const projectId = Number(req.params.id);
@@ -159,8 +160,10 @@ const generateFeedback = async (req, res) => {
         let feedback;
 
         try {
+            const projectContext = await buildInterviewContext(interview);
+
             feedback = await generateAnswerFeedback(
-                interview.summaryContent,
+                projectContext,
                 question.questionText,
                 attempt.answerText
             );
@@ -275,8 +278,10 @@ const generateFollowUp = async (req, res) => {
         let followUpText;
 
         try {
+            const projectContext = await buildInterviewContext(interview);
+
             followUpText = await generateFollowUpQuestion(
-                interview.summaryContent,
+                projectContext,
                 question.questionText,
                 attempt.answerText,
                 attempt.feedback
@@ -634,8 +639,10 @@ const generateFollowUpAnswerFeedback = async (req, res) => {
         let feedback;
 
         try {
+            const projectContext = await buildInterviewContext(interview);
+
             feedback = await generateFollowUpFeedback(
-                interview.summaryContent,
+                projectContext,
                 question.questionText,
                 mainAttempt.answerText,
                 followUp.questionText,

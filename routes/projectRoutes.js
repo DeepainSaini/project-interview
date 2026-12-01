@@ -4,6 +4,7 @@ const { generateSummary, getLatestSummary, updateSummary, approveSummary } = req
 const { startInterview, generateQuestions, getInterview, finishInterview,getInterviews } = require('../controllers/interviewController');
 const { submitAnswer, generateFeedback, generateFollowUp, skipFollowUp,answerFollowUp,generateFollowUpAnswerFeedback} = require('../controllers/answerController');
 const { requireApiAuth } = require('../middlewares/authMiddleware');
+const {previewRepositoryFiles,importRepositoryFiles,getRepositorySnapshots} = require('../controllers/repositoryController');
 
 const router = express.Router();
 
@@ -28,5 +29,8 @@ router.post('/:id/follow-ups/:followUpId/skip',requireApiAuth,skipFollowUp);
 router.post('/:id/follow-ups/:followUpId/answer',requireApiAuth,answerFollowUp);
 router.post('/:id/follow-ups/:followUpId/feedback',requireApiAuth,generateFollowUpAnswerFeedback);
 router.get('/:id/interviews', requireApiAuth, getInterviews);
+router.post('/:id/repository/preview',requireApiAuth,previewRepositoryFiles);
+router.post('/:id/repository/import',requireApiAuth,importRepositoryFiles);
+router.get('/:id/repository/snapshots',requireApiAuth,getRepositorySnapshots);
 
 module.exports = router;

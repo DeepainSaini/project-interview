@@ -22,6 +22,12 @@ module.exports = (sequelize, DataTypes) => {
         onUpdate: 'CASCADE',
         onDelete: 'RESTRICT',
       });
+
+      Project.hasMany(models.RepositorySnapshot, {
+        foreignKey: 'projectId',
+        onUpdate: 'CASCADE',
+        onDelete: 'RESTRICT',
+      });
     }
   }
 

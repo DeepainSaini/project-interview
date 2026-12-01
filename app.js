@@ -17,7 +17,13 @@ app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/dashboard', dashboardRoutes);
 app.get('/', (req, res) => {
-  res.redirect('/api/auth');
+  if (req.session.userId) {
+    return res.redirect('/dashboard');
+  }
+
+  return res.sendFile(
+    path.join(__dirname, 'views', 'home.html')
+  );
 });
 
 const startServer = async () => {

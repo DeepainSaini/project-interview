@@ -103,3 +103,24 @@ p[role="status"] {
   background: none;
   color: #1d4ed8;
 }
+
+.home-link {
+  max-width: 400px;
+  margin: 0 auto 16px;
+}
+
+.home-link a {
+  color: #64748b;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.home-link a:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.home-link a:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 4px;
+}
